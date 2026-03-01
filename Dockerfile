@@ -48,9 +48,11 @@ COPY --from=builder /app/turnsapi .
 RUN mkdir -p config logs data web/static web/templates && \
     chown -R turnsapi:turnsapi /app
 
-# 复制配置文件和静态资源
+# 复制配置文件、静态资源和入口脚本
 COPY --chown=turnsapi:turnsapi config/config.example.yaml ./config/
 COPY --chown=turnsapi:turnsapi web/ ./web/
+COPY --chown=turnsapi:turnsapi entrypoint.sh ./
+RUN chmod +x entrypoint.sh
 
 # 设置生产环境变量
 ENV GIN_MODE=release
@@ -58,10 +60,14 @@ ENV GIN_MODE=release
 # 暴露端口
 EXPOSE 8080
 
+# 切换非特权用户 (增加安全性)
+USER turnsapi
+
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
 
 # 启动命令
-# 注意：生产环境请确保挂载正确的config.yaml文件，并设置mode为release
+# 通过 entrypoint.sh 包装启动，支持从环境变量 TURNSAPI_CONFIG_BASE64 生成配置
+ENTRYPOINT ["./entrypoint.sh"]
 CMD ["./turnsapi", "-config", "config/config.yaml"]
